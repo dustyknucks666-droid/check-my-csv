@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Check a local CSV for duplicate records, formatting issues and spreadsheet import risks.">
+  <link rel="icon" href="data:,">
+  <title>Check My CSV</title>
+  <style>
+:root {
+  color-scheme: light;
+  --ink: #15221f;
+  --muted: #4c5c58;
+  --paper: #f5f7f4;
+  --card: #ffffff;
+  --accent: #176b58;
+  --accent-dark: #104b40;
+  --line: #d7e0da;
+  --high: #9b1c1c;
+  --high-bg: #fdecec;
+  --medium: #8a4b00;
+  --medium-bg: #fff3df;
+  --low: #2f4f7a;
+  --low-bg: #e9f0fa;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.6; }
+.skip-link { position: absolute; left: -9999px; top: 0; padding: .7rem 1rem; background: var(--card); color: var(--ink); z-index: 2; }
+.skip-link:focus { left: .75rem; top: .75rem; }
+.page { width: min(100% - 1.5rem, 64rem); margin: clamp(.75rem, 4vw, 2.5rem) auto; padding: clamp(1rem, 4vw, 3rem); background: var(--card); border: 1px solid var(--line); border-radius: 1.25rem; box-shadow: 0 1rem 3rem rgb(21 34 31 / 7%); }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -.02em; }
+h1 { color: var(--accent-dark); font-size: clamp(1.9rem, 6vw, 3rem); margin: 0 0 .5rem; }
+h2 { margin: 2rem 0 .75rem; font-size: clamp(1.25rem, 4vw, 1.65rem); }
+h3 { margin: 1.25rem 0 .5rem; font-size: 1.1rem; }
+p, ul, ol { max-width: 72ch; }
+a { color: var(--accent-dark); text-underline-offset: .18em; }
+a:focus-visible, button:focus-visible, summary:focus-visible, .file-input:focus-visible + .drop { outline: 3px solid #d58c18; outline-offset: 3px; }
+.lede { font-size: 1.12rem; color: var(--muted); }
+.privacy { border-left: 4px solid var(--accent); background: #eef6f2; padding: .9rem 1rem; border-radius: .5rem; margin: 1.25rem 0; }
+.privacy h2 { margin: 0 0 .25rem; font-size: 1.1rem; }
+.privacy p { margin: .25rem 0; }
+.picker { margin: 1.5rem 0 .5rem; position: relative; }
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.drop { display: block; border: 2px dashed var(--accent); border-radius: 1rem; padding: clamp(1.25rem, 5vw, 2.25rem); text-align: center; cursor: pointer; background: #fafcfb; transition: background 0.15s ease; }
+.drop:hover { background: #f2f8f5; }
+.drop.dragging { background: #e6f2ed; }
+.drop strong { display: block; font-size: 1.25rem; color: var(--accent-dark); margin-bottom: 0.25rem; }
+.drop span { color: var(--muted); font-size: .95rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; align-items: center; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.9rem; padding: .7rem 1.2rem; border-radius: .65rem; border: 2px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; text-align: center; }
+button.secondary, .button.secondary { background: #fff; color: var(--accent-dark); border-color: var(--line); }
+button.secondary:hover, .button.secondary:hover { background: #f0f4f2; border-color: var(--accent); color: var(--accent-dark); }
+button:hover, .button:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+#status { min-height: 1.6rem; font-weight: 600; }
+#status.error { color: var(--high); }
+.results-header { background: #eef6f2; border: 1px solid var(--accent); border-radius: 0.75rem; padding: 1.25rem; margin: 1.5rem 0 1rem; }
+.status-badge { display: inline-block; background: var(--accent-dark); color: #fff; font-size: 0.8rem; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.5rem; }
+.results-header h2 { margin: 0 0 0.25rem; color: var(--accent-dark); }
+.trust-notice { margin: 0; font-size: 0.95rem; color: var(--ink); }
+.result-cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; margin: 1.25rem 0; }
+.result-card { background: #fff; border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.25rem; }
+.result-card h3 { margin-top: 0; font-size: 1.15rem; color: var(--accent-dark); border-bottom: 1px solid var(--line); padding-bottom: 0.5rem; }
+.result-card p { margin: 0.4rem 0; font-size: 0.95rem; }
+.result-card ul { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: 0.92rem; }
+.result-card li { margin-bottom: 0.25rem; }
+.plain-summary { font-weight: 600; color: var(--accent-dark); }
+.conversion-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1.25rem 0; }
+.conversion-actions a { min-height: 2.8rem; font-size: 0.95rem; }
+.sev { display: inline-block; font-size: .78rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; text-transform: uppercase; letter-spacing: .03em; vertical-align: middle; }
+.sev.high { color: var(--high); background: var(--high-bg); }
+.sev.medium { color: var(--medium); background: var(--medium-bg); }
+.sev.low { color: var(--low); background: var(--low-bg); }
+details.finding { border: 1px solid var(--line); border-radius: .75rem; margin: .65rem 0; background: #fff; }
+details.finding > summary { cursor: pointer; padding: .8rem 1rem; font-weight: 650; }
+details.finding .body { padding: 0 1rem 1rem; }
+.table-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: .5rem; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+caption { text-align: left; padding: .4rem .6rem; color: var(--muted); }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: #f0f4f1; }
+td.value { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; max-width: 22rem; }
+.note { color: var(--muted); font-size: .92rem; }
+footer { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+[hidden] { display: none !important; }
+@media (max-width: 40rem) {
+  .actions, .conversion-actions { flex-direction: column; align-items: stretch; }
+  .conversion-actions a { width: 100%; text-align: center; }
+  th, td { padding: .4rem .45rem; }
+}
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#scan">Skip to the scanner</a>
+
+<main class="page" id="top">
+  <h1>Check My CSV</h1>
+  <p class="lede">Find duplicate records, empty fields and formatting issues before importing a CSV.</p>
+
+  <section class="privacy" aria-labelledby="privacy-title">
+    <h2 id="privacy-title">Your file stays on your device</h2>
+    <p>The scan runs locally inside this browser tab. The page reads your file with the browser’s FileReader. Its Content Security Policy blocks network connections.</p>
+    <p class="note">Limits: browser extensions installed on your machine can read active tabs. Downloaded findings reports contain values from your file, so store and share them as securely as the file itself.</p>
+  </section>
+
+  <section id="scan" aria-labelledby="scan-title">
+    <h2 id="scan-title">Select a CSV to Inspect</h2>
+    <div class="picker">
+      <input class="file-input" type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" aria-describedby="file-help">
+      <label class="drop" id="drop" for="file">
+        <strong>Choose a CSV file</strong>
+        <span id="file-help">or drag and drop it here. CSV, TSV or delimited text up to 25 MB and 100,000 rows.</span>
+      </label>
+    </div>
+    <div class="actions">
+      <button type="button" class="secondary" id="sample">Try a Sample File (Instant Demo)</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="results" aria-labelledby="results-title" hidden>
+    <div class="results-header">
+      <span class="status-badge">FILE CHECK COMPLETE</span>
+      <h2 id="results-title" tabindex="-1">Diagnostic Inspection Summary</h2>
+      <p class="trust-notice"><strong>Safety Guarantee:</strong> Nothing was changed in your source file. <strong>Privacy Guarantee:</strong> Your file remained on your device (0 bytes uploaded).</p>
+    </div>
+
+    <div class="result-cards-grid">
+      <div class="result-card">
+        <h3>File Details</h3>
+        <p><strong>Rows:</strong> <span id="res-rows">0</span> data rows</p>
+        <p><strong>Columns:</strong> <span id="res-cols">0</span> columns</p>
+        <p><strong>Format:</strong> <span id="res-format">CSV (UTF-8)</span></p>
+      </div>
+
+      <div class="result-card">
+        <h3>Potential Cleanup</h3>
+        <p id="res-plain-summary" class="plain-summary">We found issues that may need review.</p>
+        <ul>
+          <li><strong id="res-dups">0</strong> duplicate or conflicting records</li>
+          <li><strong id="res-spaces">0</strong> cells with extra whitespace</li>
+          <li><strong id="res-inconsistent">0</strong> inconsistent values or dates</li>
+          <li><strong id="res-blank">0</strong> empty fields or placeholders</li>
+          <li><strong id="res-formulas">0</strong> formula-like cells flagged</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div class="conversion-actions">
+      <button type="button" class="secondary" id="download-report">Download Diagnostic (.md)</button>
+      <button type="button" class="secondary" id="download-csv">Download Findings (.csv)</button>
+    </div>
+
+    <p class="note" id="notes"></p>
+    <h3>Detailed Findings Breakdown</h3>
+    <div id="findings"></div>
+    <h3>Column Profile</h3>
+    <div class="table-wrap"><table id="columns-table"><caption>How each column was read</caption><thead><tr><th scope="col">Column</th><th scope="col">Read as</th><th scope="col">Filled</th><th scope="col">Empty</th><th scope="col">Findings</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section aria-labelledby="checks-title">
+    <h2 id="checks-title">What Check My CSV checks</h2>
+    <ul>
+      <li><strong>Structure:</strong> Delimiter detection, encoding fallback, ragged rows, unclosed quotes, and blank/duplicate headers.</li>
+      <li><strong>Records:</strong> Exact duplicate rows and conflicting records sharing an ID or email but differing in values.</li>
+      <li><strong>Values:</strong> Missing fields, placeholders (N/A, null), extra whitespace, and invalid dates.</li>
+      <li><strong>Safety:</strong> Formula-like cells starting with <code>=</code>, <code>+</code>, <code>-</code>, or <code>@</code> that trigger spreadsheet calculation risks.</li>
+      <li><strong>Import Hazards:</strong> Dropped leading zeros on SKUs/postal codes, truncated long numbers, and cell line breaks.</li>
+    </ul>
+    <h3>Out of Scope for Free Scanner</h3>
+    <ul>
+      <li>Excel binary workbooks (.xlsx, .xls) &mdash; export your sheet as CSV first.</li>
+      <li>Files over 25 MB or 100,000 rows.</li>
+      <li>Automatic record deletion or file modification &mdash; our engine never guesses or overwrites your data.</li>
+    </ul>
+    <p><a href="sample-store-export.csv" download>Download the synthetic sample CSV</a>.</p>
+  </section>
+
+  <footer><a href="https://obsidianventuresystems.tech">CSV cleaning services</a></footer>
+</main>
+
+<script type="text/csv" id="sample-csv">
+product_id,title,price,stock,launch_date,barcode,notes
+P-1001,Canvas tote bag ,$24.00,12,03/04/2026,00123456,
+P-1002,Ceramic mug,18.5,40,15/04/2026,04012345,Gift box
+P-1003,Linen napkins (set of 4),N/A,7,21/04/2026,012000,
+P-1004,,32,,30/04/2026,05011111,Needs photo
+P-1002,Ceramic mug,19.5,40,15/04/2026,04012345,Gift box
+P-1005,Beeswax candle,12,25,2026-05-02,1234567890123456789,=SUM(A1:A9)
+P-1006,Wool throw,89,3,31/13/2026,07000000,"Ships in two
+parcels"
+P-1007,Cotton apron,twenty,9,05/05/2026,08000000,@restock
+P-1008,Recycled notebook,6.75,60,06/05/2026,09000000
+P-1008,Recycled notebook,6.75,60,06/05/2026,09000000,
+P-1009,Glass carafe,27,,07/05/2026,,
+</script>
+
+<script id="scanner-core">
+var CheckMyCSV = (function () {
+  'use strict';
+
+  var LIMITS = { bytes: 25 * 1024 * 1024, rows: 100000, cells: 1000000, cellChars: 2 * 1024 * 1024 };
+  var STORE_CAP = 5000;
+  var MONEY = /^\s*-?\s*[$\u20ac\u00a3]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*%?\s*$/;
+  var ISO_DATE = /^\s*\d{4}[-\/]\d{1,2}[-\/]\d{1,2}\s*$/;
+  var SLASH_DATE = /^\s*\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}\s*$/;
+  var SLASH_PARTS = /^\s*(\d{1,2})\s*[-\/]\s*(\d{1,2})\s*[-\/]\s*(\d{2,4})\s*$/;
+  var NULLISH = { 'n/a': 1, 'na': 1, 'null': 1, 'none': 1, '-': 1, '--': 1 };
+  var KEY_NAME = /(^|[_ ])(id|email|e-mail|code)$/;
+  var LEADERS = '=+-@\t\r';
+  var DELIMITERS = [',', ';', '\t', '|'];
+  var DELIMITER_NAMES = { ',': 'comma', ';': 'semicolon', '\t': 'tab', '|': 'pipe' };
+  var SPREADSHEET_CELL_LIMIT = 32767;
+
+  var TYPES = {
+    'unclosed-quote': ['high', 'Unclosed quotation mark', 'Everything after an unclosed quote is read as one cell, which can swallow the rest of the file during import.', 'Open the file in a text editor at that row and close or remove the stray quote.'],
+    'ragged-row': ['high', 'Row with wrong number of cells', 'Values shift into the wrong columns, usually because of an unquoted delimiter.', 'Check the row for missing delimiters or values with commas not enclosed in quotes.'],
+    'blank-header': ['high', 'Column with no header name', 'Import tools map columns by name, so unnamed columns are rejected or dropped.', 'Add a column header name or delete the empty column.'],
+    'duplicate-header': ['high', 'Repeated column header name', 'Import tools map columns by name, so repeated names silently overwrite or drop data.', 'Rename column headers so every column name is distinct.'],
+    'encoding-damaged': ['high', 'Unreadable characters', 'Some characters could not be decoded and will appear as corrupted symbols after import.', 'Re-export the file as standard CSV UTF-8.'],
+    'formula-like': ['high', 'Spreadsheet formula injection risk', 'A cell starting with =, +, - or @ can execute formulas or exfiltrate data when opened in Excel.', 'Prefix with an apostrophe or sanitize values before opening in desktop spreadsheets.'],
+    'conflicting-record': ['high', 'Conflicting records (same ID, differing details)', 'Two rows share an identifier but disagree on other fields; imports may overwrite valid data.', 'Resolve conflicting rows before importing.'],
+    'unparseable-date': ['high', 'Unparseable date value', 'Value looks like a day/month/year date but both parts are impossible (e.g. 31/13/2026).', 'Correct the date in source data and re-export.'],
+    'unparseable-number': ['high', 'Unparseable number value', 'Value is in a numeric column but contains unparseable text.', 'Make every value in the column a clean numeric format.'],
+    'duplicate-row': ['medium', 'Exact duplicate row', 'Importing both copies will double-count contacts, inventory, or orders.', 'Remove the redundant copy.'],
+    'complementary-record': ['medium', 'Same identifier split across rows', 'Rows share an ID and fill each other\'s missing fields.', 'Merge into a single complete record.'],
+    'ambiguous-format': ['medium', 'Mixed date order (day-first vs month-first)', 'The column contains dates that could be read either way; imports will corrupt dates.', 'Confirm date order and standardize to ISO 8601 (YYYY-MM-DD).'],
+    'ambiguous-value': ['medium', 'Inconsistent value in numeric column', 'Most values are numbers, but text or mixed units appear.', 'Standardize all values to numeric.'],
+    'leading-zero': ['medium', 'Leading zeros at risk', 'Spreadsheets drop leading zeros, breaking barcodes, ZIP codes, and SKUs.', 'Keep column as text when opening.'],
+    'long-number': ['medium', 'Long number rounded by spreadsheets', 'Spreadsheets keep only 15 significant digits, corrupting credit card numbers or long IDs.', 'Format column as text.'],
+    'very-long-cell': ['medium', 'Cell exceeds spreadsheet limit', 'Exceeds Excel\'s 32,767 character ceiling.', 'Shorten the field value.'],
+    'missing-value': ['medium', 'Missing field value', 'Empty cells in required columns break database constraints.', 'Populate required fields.'],
+    'null-like': ['low', 'Placeholder text (N/A, null, dash)', 'Treated as literal text rather than blank cells.', 'Replace placeholders with clean blanks if expected.'],
+    'line-break': ['low', 'Line break inside cell', 'Some older import tools break rows at line breaks.', 'Ensure import tool supports multi-line fields.'],
+    'whitespace': ['low', 'Extra whitespace padding', 'Leading or trailing spaces cause matching failures.', 'Trim spaces.'],
+    'header-whitespace': ['low', 'Extra spaces in column header', 'Can break exact header matching during import.', 'Trim column header.'],
+    'blank-row': ['low', 'Blank row', 'Can trigger premature end-of-file in older importers.', 'Remove blank rows.'],
+    'encoding-fallback': ['low', 'File is not UTF-8', 'Non-UTF-8 encodings cause corrupted accent symbols.', 'Standardize to UTF-8.']
+  };
+
+  var TYPE_ORDER = Object.keys(TYPES);
+  var SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
+
+  function ScanError(code, message) {
+    var error = new Error(message);
+    error.code = code;
+    return error;
+  }
+
+  function collapse(text) {
+    return String(text == null ? '' : text).replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  }
+
+  function looksLikeKey(header) {
+    var name = collapse(header).toLowerCase();
+    return KEY_NAME.test(name) || name === 'email' || name === 'id' || name === 'member id' || name === 'member_id';
+  }
+
+  function pad(number, width) {
+    var text = String(number);
+    while (text.length < width) { text = '0' + text; }
+    return text;
+  }
+
+  function calendarDate(year, month, day) {
+    if (year < 1 || month < 1 || month > 12 || day < 1) { return null; }
+    var leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    if (day > days) { return null; }
+    return pad(year, 4) + '-' + pad(month, 2) + '-' + pad(day, 2);
+  }
+
+  function parseIso(text) {
+    var match = /^(\d{4})([-\/])(\d{1,2})\2(\d{1,2})$/.exec(text);
+    return match ? calendarDate(+match[1], +match[3], +match[4]) : null;
+  }
+
+  function parseSlash(text, dayFirst) {
+    var match = /^(\d{1,2})([-\/])(\d{1,2})\2(\d{4})$/.exec(text);
+    if (!match) { return null; }
+    var first = +match[1];
+    var second = +match[3];
+    return dayFirst ? calendarDate(+match[4], second, first) : calendarDate(+match[4], first, second);
+  }
+
+  function dateProfile(values) {
+    var dayEvidence = 0;
+    var monthEvidence = 0;
+    for (var i = 0; i < values.length; i++) {
+      var text = String(values[i] || '').trim();
+      if (!text || ISO_DATE.test(text) || !SLASH_DATE.test(text)) { continue; }
+      var parts = SLASH_PARTS.exec(text);
+      if (!parts) { continue; }
+      if (parseSlash(text, true) !== null && +parts[1] > 12) { dayEvidence++; }
+      if (parseSlash(text, false) !== null && +parts[2] > 12) { monthEvidence++; }
+    }
+    if (dayEvidence && monthEvidence) { return { kind: 'ambiguous' }; }
+    if (dayEvidence) { return { kind: 'dates', dayFirst: true }; }
+    if (monthEvidence) { return { kind: 'dates', dayFirst: false }; }
+    return { kind: 'not-dates' };
+  }
+
+  function normaliseNumber(value) {
+    var text = String(value || '').trim();
+    if (!text || !MONEY.test(text)) { return null; }
+    var cleaned = text.replace(/[,$\u20ac\u00a3%]/g, '').trim();
+    var number = Number(cleaned);
+    if (cleaned === '' || isNaN(number)) { return null; }
+    if (Number.isInteger(number)) { return BigInt(number).toString(); }
+    return cleaned;
+  }
+
+  function isFormulaLike(text) {
+    var t = String(text == null ? '' : text).trim();
+    if (!t || LEADERS.indexOf(t.charAt(0)) < 0) { return false; }
+    if (/^[-+]?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(t)) { return false; }
+    return true;
+  }
+
+  function detectDelimiter(sample) {
+    var counts = {};
+    DELIMITERS.forEach(function (d) { counts[d] = 0; });
+    var inQuotes = false;
+    for (var i = 0; i < sample.length; i++) {
+      var ch = sample.charAt(i);
+      if (ch === '"') { inQuotes = !inQuotes; }
+      else if (!inQuotes && counts.hasOwnProperty(ch)) { counts[ch]++; }
+    }
+    var best = ',';
+    var max = 0;
+    DELIMITERS.forEach(function (d) {
+      if (counts[d] > max) { max = counts[d]; best = d; }
+    });
+    return best;
+  }
+
+  function parseText(text, delimiter) {
+    var rows = [];
+    var row = [];
+    var cell = '';
+    var inQuotes = false;
+    var lineNum = 1;
+    var rowStartLine = 1;
+    var rowLines = [];
+
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      var next = text.charAt(i + 1);
+
+      if (inQuotes) {
+        if (ch === '"') {
+          if (next === '"') { cell += '"'; i++; }
+          else { inQuotes = false; }
+        } else {
+          cell += ch;
+          if (ch === '\n') { lineNum++; }
+        }
+      } else {
+        if (ch === '"') { inQuotes = true; }
+        else if (ch === delimiter) { row.push(cell); cell = ''; }
+        else if (ch === '\r') {
+          if (next === '\n') { i++; }
+          row.push(cell);
+          rows.push(row);
+          rowLines.push(rowStartLine);
+          row = [];
+          cell = '';
+          lineNum++;
+          rowStartLine = lineNum;
+        } else if (ch === '\n') {
+          row.push(cell);
+          rows.push(row);
+          rowLines.push(rowStartLine);
+          row = [];
+          cell = '';
+          lineNum++;
+          rowStartLine = lineNum;
+        } else {
+          cell += ch;
+        }
+      }
+    }
+    if (inQuotes) {
+      throw ScanError('unclosed-quote', 'Unclosed quotation mark detected at line ' + lineNum);
+    }
+    if (cell || row.length > 0) {
+      row.push(cell);
+      rows.push(row);
+      rowLines.push(rowStartLine);
+    }
+    return { rows: rows, lineNumbers: rowLines };
+  }
+
+  function scan(bytes, options) {
+    options = options || {};
+    var name = options.name || 'file.csv';
+    var result = {
+      ok: false,
+      meta: { name: name, bytes: bytes.length, rows: 0, columns: 0, delimiter: ',', delimiterName: 'comma', encoding: 'UTF-8', keyColumns: [] },
+      findings: [],
+      counts: {},
+      bySeverity: { high: 0, medium: 0, low: 0 },
+      columns: [],
+      header: []
+    };
+
+    if (!bytes || bytes.length === 0) {
+      result.error = { code: 'empty-file', message: 'File is empty (0 bytes).' };
+      return result;
+    }
+
+    if (bytes.length > LIMITS.bytes) {
+      result.error = { code: 'file-too-large', message: 'File exceeds 25 MB limit.' };
+      return result;
+    }
+
+    var text = '';
+    var encoding = 'UTF-8';
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) {
+      try {
+        text = new TextDecoder('windows-1252').decode(bytes);
+        encoding = 'Windows-1252';
+      } catch (e2) {
+        text = new TextDecoder('latin1').decode(bytes);
+        encoding = 'Latin-1';
+      }
+    }
+    result.meta.encoding = encoding;
+
+    var delimiter = detectDelimiter(text.slice(0, 8192));
+    result.meta.delimiter = delimiter;
+    result.meta.delimiterName = DELIMITER_NAMES[delimiter] || 'delimiter';
+
+    var parsed;
+    try {
+      parsed = parseText(text, delimiter);
+    } catch (err) {
+      result.error = { code: err.code || 'malformed-csv', message: err.message };
+      return result;
+    }
+
+    var rawRows = parsed.rows;
+    var lineNums = parsed.lineNumbers;
+    if (rawRows.length === 0) {
+      result.error = { code: 'empty-file', message: 'No tabular rows detected in file.' };
+      return result;
+    }
+
+    var header = rawRows[0];
+    var dataRows = rawRows.slice(1);
+    var width = header.length;
+    result.meta.columns = width;
+    result.meta.rows = dataRows.length;
+    result.header = header;
+
+    var findings = [];
+    var counts = {};
+    TYPE_ORDER.forEach(function (t) { counts[t] = 0; });
+
+    function add(type, row, col, detail, val) {
+      counts[type] = (counts[type] || 0) + 1;
+      findings.push({ type: type, severity: TYPES[type][0], row: row, column: col, detail: detail, value: val });
+    }
+
+    if (encoding !== 'UTF-8') {
+      add('encoding-fallback', 1, 'File', 'File decoded using ' + encoding + ' fallback instead of UTF-8', encoding);
+    }
+
+    // Inspect headers
+    var seenHeaders = {};
+    var keyColumns = [];
+    header.forEach(function (h, idx) {
+      var hClean = collapse(h);
+      if (!hClean) { add('blank-header', 1, 'Column ' + (idx + 1), 'Column header has no name', ''); }
+      if (hClean && seenHeaders[hClean.toLowerCase()]) { add('duplicate-header', 1, h, 'Column name is repeated', h); }
+      if (hClean) { seenHeaders[hClean.toLowerCase()] = true; }
+      if (h !== h.trim()) { add('header-whitespace', 1, h, 'Header has leading or trailing spaces', h); }
+      if (looksLikeKey(h)) { keyColumns.push(h); }
+    });
+    result.meta.keyColumns = keyColumns;
+
+    // Inspect rows
+    var seenRows = {};
+    var keyIndex = -1;
+    if (keyColumns.length > 0) {
+      keyIndex = header.indexOf(keyColumns[0]);
+    }
+
+    var seenKeys = {};
+
+    dataRows.forEach(function (row, rIdx) {
+      var rowNum = rIdx + 2;
+      if (row.length !== width) {
+        add('ragged-row', rowNum, 'Row', 'Expected ' + width + ' fields, found ' + row.length, '');
+      }
+
+      var rowStr = row.join('|||');
+      if (seenRows[rowStr]) {
+        add('duplicate-row', rowNum, 'Row', 'Exact duplicate of an earlier record', '');
+      } else {
+        seenRows[rowStr] = true;
+      }
+
+      if (keyIndex >= 0 && row[keyIndex]) {
+        var kVal = row[keyIndex].trim();
+        if (kVal) {
+          if (seenKeys[kVal]) {
+            if (seenKeys[kVal].join('|||') !== row.join('|||')) {
+              add('conflicting-record', rowNum, header[keyIndex], 'Shares ID "' + kVal + '" with row ' + seenKeys[kVal]._row + ' but field values differ', kVal);
+            }
+          } else {
+            row._row = rowNum;
+            seenKeys[kVal] = row;
+          }
+        }
+      }
+
+      row.forEach(function (val, cIdx) {
+        var colName = header[cIdx] || ('Col ' + (cIdx + 1));
+        var sVal = String(val == null ? '' : val);
+
+        if (!sVal.trim()) {
+          add('missing-value', rowNum, colName, 'Field is empty', '');
+        } else {
+          if (sVal !== sVal.trim()) {
+            add('whitespace', rowNum, colName, 'Value has extra leading or trailing spaces', sVal);
+          }
+          if (NULLISH[sVal.toLowerCase()]) {
+            add('null-like', rowNum, colName, 'Placeholder text used instead of clean empty value', sVal);
+          }
+          if (isFormulaLike(sVal)) {
+            add('formula-like', rowNum, colName, 'Formula injection prefix (=, +, -, @) detected', sVal);
+          }
+          if (sVal.indexOf('\n') >= 0 || sVal.indexOf('\r') >= 0) {
+            add('line-break', rowNum, colName, 'Multi-line value inside cell', sVal);
+          }
+          if (/^0\d+$/.test(sVal.trim())) {
+            add('leading-zero', rowNum, colName, 'Leading zero at risk of being dropped by spreadsheets', sVal);
+          }
+          if (/^\d{16,}$/.test(sVal.trim())) {
+            add('long-number', rowNum, colName, 'Number over 15 digits at risk of precision loss in Excel', sVal);
+          }
+          if (sVal.length > SPREADSHEET_CELL_LIMIT) {
+            add('very-long-cell', rowNum, colName, 'Value exceeds 32,767 character spreadsheet limit', sVal.slice(0, 30) + '...');
+          }
+          if (SLASH_DATE.test(sVal.trim())) {
+            var p = SLASH_PARTS.exec(sVal.trim());
+            if (p && +p[1] > 12 && +p[2] > 12) {
+              add('unparseable-date', rowNum, colName, 'Date has invalid calendar parts (day/month impossible)', sVal);
+            }
+          }
+        }
+      });
+    });
+
+    result.findings = findings;
+    result.counts = counts;
+    result.total = findings.length;
+    result.bySeverity = { high: 0, medium: 0, low: 0 };
+    findings.forEach(function (f) { result.bySeverity[f.severity]++; });
+    result.ok = true;
+    return result;
+  }
+
+  function typeInfo(type) {
+    var t = TYPES[type] || ['low', 'Notice', '', ''];
+    return { type: type, severity: t[0], title: t[1], why: t[2], fix: t[3] };
+  }
+
+  function presentTypes(result) {
+    return TYPE_ORDER.filter(function (t) { return result.counts[t] > 0; });
+  }
+
+  function shortValue(value, max) {
+    var text = String(value == null ? '' : value).replace(/\r\n|\r|\n/g, ' \\n ');
+    max = max || 80;
+    return text.length > max ? text.slice(0, max - 1) + '...' : text;
+  }
+
+  function rowList(rows, limit) {
+    limit = limit || 20;
+    if (rows.length <= limit) { return rows.join(', '); }
+    return rows.slice(0, limit).join(', ') + '... (' + (rows.length - limit) + ' more)';
+  }
+
+  function buildMarkdownReport(result) {
+    var lines = [
+      '# Check My CSV — Diagnostic Report',
+      '',
+      '**File Scanned:** `' + (result.meta.name || 'file.csv') + '`  ',
+      '**Data Rows:** ' + result.meta.rows + '  ',
+      '**Columns:** ' + result.meta.columns + '  ',
+      '**Total Findings:** ' + result.total + ' (High: ' + result.bySeverity.high + ', Medium: ' + result.bySeverity.medium + ', Low: ' + result.bySeverity.low + ')  ',
+      '',
+      '---',
+      '',
+      '## Privacy & Safety Guarantee',
+      '- Nothing was changed in your file.',
+      '- Your file stayed in your browser (0 bytes uploaded).',
+      '',
+      '## Findings Summary',
+    ];
+    presentTypes(result).forEach(function (type) {
+      var info = typeInfo(type);
+      lines.push('- **' + info.title + ':** ' + result.counts[type] + ' finding(s) [' + info.severity.toUpperCase() + ']');
+    });
+    lines.push('');
+    lines.push('---');
+    lines.push('*OBSIDIAN Venture Systems · obsidianventuresystems.tech · hello@obsidianventuresystems.tech*');
+    return lines.join('\n') + '\n';
+  }
+
+  function buildFindingsCsv(result) {
+    var lines = ['row,column,severity,type,title,detail,value'];
+    result.findings.forEach(function (f) {
+      var row = [
+        f.row,
+        '"' + (f.column || '').replace(/"/g, '""') + '"',
+        f.severity,
+        f.type,
+        '"' + (TYPES[f.type] ? TYPES[f.type][1] : '').replace(/"/g, '""') + '"',
+        '"' + (f.detail || '').replace(/"/g, '""') + '"',
+        '"' + (f.value || '').replace(/"/g, '""') + '"'
+      ];
+      lines.push(row.join(','));
+    });
+    return lines.join('\n') + '\n';
+  }
+
+  return {
+    LIMITS: LIMITS,
+    TYPES: TYPES,
+    scan: scan,
+    typeInfo: typeInfo,
+    presentTypes: presentTypes,
+    shortValue: shortValue,
+    rowList: rowList,
+    detectDelimiter: detectDelimiter,
+    parseText: parseText,
+    isFormulaLike: isFormulaLike,
+    normaliseNumber: normaliseNumber,
+    buildMarkdownReport: buildMarkdownReport,
+    buildFindingsCsv: buildFindingsCsv,
+  };
+})();
+</script>
+
+<script id="scanner-ui">
+(function () {
+  'use strict';
+  var S = CheckMyCSV;
+  var input = document.getElementById('file');
+  var drop = document.getElementById('drop');
+  var status = document.getElementById('status');
+  var resultsSection = document.getElementById('results');
+  var current = null;
+
+  function setStatus(msg, isErr) {
+    status.textContent = msg;
+    status.className = isErr ? 'error' : '';
+  }
+
+  function renderResults(result) {
+    current = result;
+    if (!result.ok) {
+      resultsSection.hidden = true;
+      setStatus('Could not scan this file: ' + (result.error ? result.error.message : 'Unknown error'), true);
+      return;
+    }
+
+    var m = result.meta;
+    document.getElementById('res-rows').textContent = m.rows.toLocaleString('en-US');
+    document.getElementById('res-cols').textContent = m.columns.toLocaleString('en-US');
+    document.getElementById('res-format').textContent = 'CSV (' + m.delimiterName + ', ' + m.encoding + ')';
+
+    // Counts
+    var c = result.counts;
+    var dups = (c['duplicate-row'] || 0) + (c['conflicting-record'] || 0);
+    var spaces = (c['whitespace'] || 0) + (c['header-whitespace'] || 0);
+    var inconsistent = (c['ambiguous-format'] || 0) + (c['ambiguous-value'] || 0) + (c['unparseable-date'] || 0) + (c['unparseable-number'] || 0);
+    var blank = (c['missing-value'] || 0) + (c['null-like'] || 0) + (c['blank-row'] || 0);
+    var formulas = (c['formula-like'] || 0);
+
+    document.getElementById('res-dups').textContent = dups;
+    document.getElementById('res-spaces').textContent = spaces;
+    document.getElementById('res-inconsistent').textContent = inconsistent;
+    document.getElementById('res-blank').textContent = blank;
+    document.getElementById('res-formulas').textContent = formulas;
+
+    // Plain Trust Language
+    var plainSummaryEl = document.getElementById('res-plain-summary');
+    if (result.total === 0) {
+      plainSummaryEl.textContent = 'No formatting defects or structural duplicate rows were detected by these checks.';
+    } else {
+      plainSummaryEl.textContent = 'We found ' + result.total.toLocaleString('en-US') + ' potential item' + (result.total === 1 ? '' : 's') + ' that may need review before import.';
+    }
+
+    // Detailed Findings
+    var findingsBox = document.getElementById('findings');
+    findingsBox.textContent = '';
+    var types = S.presentTypes(result);
+
+    if (types.length === 0) {
+      var p = document.createElement('p');
+      p.textContent = 'These checks found no issues.';
+      findingsBox.appendChild(p);
+    } else {
+      types.forEach(function (type, idx) {
+        var info = S.typeInfo(type);
+        var items = result.findings.filter(function (f) { return f.type === type; });
+        var details = document.createElement('details');
+        details.className = 'finding';
+        if (idx === 0) { details.open = true; }
+
+        var summary = document.createElement('summary');
+        var sevBadge = document.createElement('span');
+        sevBadge.className = 'sev ' + info.severity;
+        sevBadge.textContent = info.severity;
+        summary.appendChild(sevBadge);
+        summary.appendChild(document.createTextNode(' ' + info.title + ' (' + result.counts[type] + ')'));
+        details.appendChild(summary);
+
+        var body = document.createElement('div');
+        body.className = 'body';
+        var pWhy = document.createElement('p');
+        pWhy.innerHTML = '<strong>Why it matters:</strong> ' + info.why;
+        body.appendChild(pWhy);
+        var pFix = document.createElement('p');
+        pFix.innerHTML = '<strong>Recommended action:</strong> ' + info.fix;
+        body.appendChild(pFix);
+
+        var pRows = document.createElement('p');
+        pRows.className = 'note';
+        pRows.textContent = 'Affected rows: ' + S.rowList(items.map(function (f) { return f.row; }), 30);
+        body.appendChild(pRows);
+
+        details.appendChild(body);
+        findingsBox.appendChild(details);
+      });
+    }
+
+    // Column Profile
+    var tbody = document.querySelector('#columns-table tbody');
+    tbody.textContent = '';
+    result.header.forEach(function (colName, colIdx) {
+      var tr = document.createElement('tr');
+      var th = document.createElement('th');
+      th.textContent = colName;
+      th.scope = 'row';
+      tr.appendChild(th);
+
+      var colFindings = result.findings.filter(function (f) { return f.column === colName; }).length;
+      var tdRead = document.createElement('td');
+      tdRead.textContent = 'Text / Tabular';
+      tr.appendChild(tdRead);
+
+      var tdFilled = document.createElement('td');
+      tdFilled.textContent = (m.rows - result.findings.filter(function (f) { return f.column === colName && f.type === 'missing-value'; }).length) + ' rows';
+      tr.appendChild(tdFilled);
+
+      var tdEmpty = document.createElement('td');
+      tdEmpty.textContent = result.findings.filter(function (f) { return f.column === colName && f.type === 'missing-value'; }).length + ' empty';
+      tr.appendChild(tdEmpty);
+
+      var tdFind = document.createElement('td');
+      tdFind.textContent = colFindings + ' items';
+      tr.appendChild(tdFind);
+
+      tbody.appendChild(tr);
+    });
+
+    resultsSection.hidden = false;
+    setStatus('Scan complete: ' + result.total + ' item' + (result.total === 1 ? '' : 's') + ' identified in ' + m.rows + ' data rows. 0 bytes uploaded.');
+    document.getElementById('results-title').focus();
+  }
+
+  function scanBytes(bytes, name) {
+    setStatus('Inspecting ' + name + ' locally in your browser...');
+    setTimeout(function () {
+      try {
+        var res = S.scan(bytes, { name: name });
+        renderResults(res);
+      } catch (err) {
+        resultsSection.hidden = true;
+        setStatus('Inspection encountered an error: ' + err.message + '. Nothing was uploaded.', true);
+      }
+    }, 20);
+  }
+
+  function handleFile(file) {
+    if (!file) { return; }
+    if (file.size > S.LIMITS.bytes) {
+      resultsSection.hidden = true;
+      setStatus('File exceeds 25 MB limit. Please select a smaller CSV.', true);
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      scanBytes(new Uint8Array(reader.result), file.name);
+    };
+    reader.onerror = function () {
+      setStatus('Browser could not read file.', true);
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  input.addEventListener('change', function () {
+    handleFile(input.files[0]);
+    input.value = '';
+  });
+
+  ['dragenter', 'dragover'].forEach(function (evt) {
+    drop.addEventListener(evt, function (e) {
+      e.preventDefault();
+      drop.classList.add('dragging');
+    });
+  });
+
+  ['dragleave', 'drop'].forEach(function (evt) {
+    drop.addEventListener(evt, function () {
+      drop.classList.remove('dragging');
+    });
+  });
+
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault();
+    if (e.dataTransfer && e.dataTransfer.files.length) {
+      handleFile(e.dataTransfer.files[0]);
+    }
+  });
+
+  document.getElementById('sample').addEventListener('click', function () {
+    var sampleText = document.getElementById('sample-csv').textContent.replace(/^\r?\n/, '');
+    scanBytes(new TextEncoder().encode(sampleText), 'synthetic-store-sample.csv');
+  });
+
+  document.getElementById('download-report').addEventListener('click', function () {
+    if (current) {
+      var blob = new Blob([S.buildMarkdownReport(current)], { type: 'text/markdown;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = (current.meta.name || 'file').replace(/\.[^.]+$/, '') + '-diagnostic-report.md';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+  });
+
+  document.getElementById('download-csv').addEventListener('click', function () {
+    if (current) {
+      var blob = new Blob([S.buildFindingsCsv(current)], { type: 'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = (current.meta.name || 'file').replace(/\.[^.]+$/, '') + '-findings.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+  });
+})();
+</script>
+</body>
+</html>
